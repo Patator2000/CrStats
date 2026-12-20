@@ -20,6 +20,7 @@ LOG_BAIT = [("Goblin Barrel", "epic", 3), ("Princess", "legendary", 3), ("Goblin
 MK = [("Mega Knight", "legendary", 7), ("Miner", "legendary", 3), ("Bats", "common", 2),
       ("Arrows", "common", 3), ("Wall Breakers", "epic", 2), ("Zap", "common", 2),
       ("Spear Goblins", "common", 2), ("Inferno Dragon", "legendary", 4)]
+HOG_TESLA = [c if c[0] != "Cannon" else ("Tesla", "common", 4) for c in HOG]
 DECALAGE = {"common": 0, "rare": 2, "epic": 5, "legendary": 8}
 
 
@@ -55,7 +56,7 @@ def journal(n=60, graine=4):
     sortie = []
     for i in range(n):
         jour = 1 + i // 4
-        heure = f"{jour:02d}T{10 + i % 4 * 2:02d}0000"
+        heure = f"{jour:02d}T18{i % 4 * 15:02d}00"
         adv = alea.choice([GOLEM, LOG_BAIT, MK, MK, HOG])
         if i % 7 == 3:
             r = [(PEKKA, adv, True), (HOG, GOLEM, alea.random() < .6)]
@@ -116,3 +117,20 @@ def instantane():
             "clan": {"tag": CLAN, "name": "Carp Hunters", "memberList": membres},
             "course": {"clan": {"tag": CLAN, "participants": participants}},
             "historique_courses": {"items": passes}, "erreurs": {}}
+
+
+def meta(n=1500, graine=9):
+    """Combats entre joueurs de même niveau. La variante Tesla du Hog gagne plus."""
+    alea = random.Random(graine)
+    decks = {"hog": HOG, "hog_tesla": HOG_TESLA, "mk": MK, "golem": GOLEM, "bait": LOG_BAIT, "pekka": PEKKA}
+    force = {"hog": .45, "hog_tesla": .56, "mk": .53, "golem": .50, "bait": .50, "pekka": .49}
+    noms = list(decks)
+    sortie = []
+    for i in range(n):
+        a, b = alea.choice(noms), alea.choice(noms)
+        gagne = alea.random() < .5 + force[a] - force[b]
+        jour, minute = 1 + i % 20, i // 20
+        sortie.append({"type": "pathOfLegend", "battleTime": f"202612{jour:02d}T{minute // 60 % 24:02d}{minute % 60:02d}00.000Z",
+                       "team": [{"tag": f"#J{i}", "crowns": 1 if gagne else 0, "cards": cartes(decks[a], 15)}],
+                       "opponent": [{"tag": f"#K{i}", "crowns": 0 if gagne else 1, "cards": cartes(decks[b], 15)}]})
+    return sortie

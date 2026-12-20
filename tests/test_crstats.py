@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from crstats import analyse, archive, config, rapport
+from crstats import analyse, archive, config, conseils, meta, rapport
 from crstats.api import ClientCR, ErreurAPI
 from tests import exemple
 
@@ -83,13 +83,90 @@ class TestAnalyse(unittest.TestCase):
         self.assertEqual(statut[exemple.MOI], "Pas encore joué cette course")
 
     def test_rapport(self):
-        html = rapport.generer(exemple.instantane(), exemple.journal(), exemple.MOI)
-        for titre in ("Mes decks", "Adversaires", "Élixir gaspillé", "Cartes à monter", "Clan Carp Hunters"):
+        html = rapport.generer(exemple.instantane(), exemple.journal(), exemple.MOI, exemple.meta())
+        for titre in ("Conseils prioritaires", "Améliorer mes decks", "Méta à ton niveau", "Ma façon de jouer","Mes decks", "Adversaires", "Élixir gaspillé", "Cartes à monter", "Clan Carp Hunters"):
             self.assertIn(titre, html)
 
     def test_rapport_sans_donnees(self):
         html = rapport.generer({}, [], exemple.MOI)
         self.assertIn("Pas encore de données", html)
+
+
+class TestConseils(unittest.TestCase):
+    def setUp(self):
+        self.obs_meta = list(conseils.observations(exemple.meta(), types=conseils.TYPES_META, deux_cotes=True))
+        self.obs_moi = list(conseils.observations(exemple.journal(), tag=exemple.MOI))
+
+    def test_observations(self):
+        self.assertEqual(len(self.obs_meta), 3000)
+        # les duels donnent une observation par manche
+        self.assertGreater(len(self.obs_moi), len(exemple.journal()))
+
+    def test_ajuste_petit_echantillon(self):
+        self.assertAlmostEqual(conseils.ajuste(0, 2, 0.6), 0.6 * 12 / 14)
+        self.assertGreater(conseils.ajuste(0, 2, 0.6), conseils.ajuste(0, 40, 0.6))
+
+    def test_menace_principale(self):
+        lignes, base = conseils.menaces(self.obs_moi)
+        self.assertIn(lignes[0]["carte"], {n for n, *_ in exemple.MK})
+        self.assertLess(lignes[0]["ecart"], 0)
+
+    def test_variante_tesla(self):
+        deck = frozenset(n for n, *_ in exemple.HOG)
+        ref, var = conseils.variantes(deck, self.obs_meta)
+        self.assertEqual(var[0]["retire"], ["Cannon"])
+        self.assertEqual(var[0]["ajoute"], ["Tesla"])
+        self.assertGreater(var[0]["gain"], 0.03)
+
+    def test_contres_limites_a_ma_collection(self):
+        collection = {c["name"]: c for c in exemple.joueur()["cards"]}
+        lignes = conseils.contres("Mega Knight", self.obs_meta, collection)
+        self.assertTrue(lignes)
+        self.assertTrue(all(l["carte"] in collection for l in lignes))
+
+    def test_synthese_conseille_la_variante(self):
+        combats = analyse.lire_combats(exemple.journal(), exemple.MOI)
+        syn = conseils.synthese(combats, exemple.journal(), exemple.meta(), exemple.joueur(), exemple.MOI)
+        textes = " ".join(t for _, t in syn["conseils"])
+        self.assertIn("+Tesla", textes)
+        self.assertIn("menace", textes)
+
+    def test_meta_exclut_mes_combats(self):
+        tags = meta.tags_adversaires(exemple.journal(), exemple.MOI, 10)
+        self.assertEqual(len(tags), 10)
+        self.assertNotIn(exemple.MOI, tags)
+
+
+class _FauxClient:
+    def __init__(self):
+        self.appels = []
+
+    def classement_voie_des_legendes(self, limite):
+        raise ErreurAPI(404, "notFound")
+
+    def journal_combats(self, tag):
+        self.appels.append(tag)
+        if len(self.appels) == 1:  # le premier joueur demandé est introuvable
+            raise ErreurAPI(404, "notFound")
+        moi = exemple.combat("20T100000", "PvP", exemple.HOG, exemple.MK, True, adv_tag=tag)
+        autre = exemple.meta(3)
+        for b in autre:
+            b["team"][0]["tag"] = tag
+        return [moi] + autre
+
+
+class TestCollecteMeta(unittest.TestCase):
+    def test_collecte(self):
+        client = _FauxClient()
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "meta.jsonl"
+            ajoutes = meta.collecter(client, exemple.journal(20), exemple.MOI, f, nb_adversaires=5,
+                                     nb_top=10, pause=0, afficher=lambda *_: None)
+            stockes = archive.charger(f)
+        self.assertEqual(len(client.appels), 5)
+        self.assertEqual(ajoutes, len(stockes))
+        self.assertEqual(ajoutes, 4 * 3)  # 4 joueurs trouvés x 3 combats, mes combats exclus
+        self.assertFalse(any(meta._utile(b, exemple.MOI) is False for b in stockes))
 
 
 class _FauxServeur(BaseHTTPRequestHandler):

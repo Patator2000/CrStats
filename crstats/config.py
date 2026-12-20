@@ -11,6 +11,7 @@ RACINE = Path(__file__).resolve().parent.parent
 FICHIER_ENV = RACINE / ".env"
 DOSSIER_DONNEES = RACINE / "donnees"
 FICHIER_COMBATS = DOSSIER_DONNEES / "combats.jsonl"
+FICHIER_META = DOSSIER_DONNEES / "meta.jsonl"
 FICHIER_INSTANTANE = DOSSIER_DONNEES / "instantane.json"
 FICHIER_RAPPORT = RACINE / "rapport.html"
 

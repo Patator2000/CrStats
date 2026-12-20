@@ -6,7 +6,7 @@ import sys
 import webbrowser
 from datetime import datetime, timezone
 
-from . import archive, config, rapport
+from . import archive, config, meta, rapport
 from .api import ClientCR, ErreurAPI
 
 
@@ -55,13 +55,22 @@ def commande_collecte(_args):
     return 0
 
 
+def commande_meta(args):
+    print("Collecte de la méta (joueurs de ton niveau)...")
+    meta.collecter(_client(), archive.charger(config.FICHIER_COMBATS), config.tag_joueur(),
+                   config.FICHIER_META, nb_adversaires=getattr(args, "joueurs", 50),
+                   nb_top=getattr(args, "top", 25))
+    return 0
+
+
 def commande_rapport(args):
     if not config.FICHIER_INSTANTANE.exists():
         print("Aucune donnée : lance d'abord « python -m crstats collecte ».")
         return 1
     instantane = json.loads(config.FICHIER_INSTANTANE.read_text(encoding="utf-8"))
     tag = instantane.get("tag_joueur") or config.tag_joueur()
-    html = rapport.generer(instantane, archive.charger(config.FICHIER_COMBATS), tag)
+    html = rapport.generer(instantane, archive.charger(config.FICHIER_COMBATS), tag,
+                           archive.charger(config.FICHIER_META))
     config.FICHIER_RAPPORT.write_text(html, encoding="utf-8")
     print(f"Rapport écrit : {config.FICHIER_RAPPORT}")
     if getattr(args, "ouvrir", False):
@@ -70,7 +79,7 @@ def commande_rapport(args):
 
 
 def commande_tout(args):
-    return commande_collecte(args) or commande_rapport(args)
+    return commande_collecte(args) or commande_meta(args) or commande_rapport(args)
 
 
 def main(argv=None):
@@ -84,12 +93,16 @@ def main(argv=None):
     sous = parser.add_subparsers(dest="commande")
     sous.add_parser("test", help="vérifie que la clé API fonctionne")
     sous.add_parser("collecte", help="récupère les données et archive les nouveaux combats")
-    for nom, aide in (("rapport", "génère rapport.html à partir des données déjà collectées"),
-                      ("tout", "collecte puis rapport (commande par défaut)")):
-        p = sous.add_parser(nom, help=aide)
+    p_meta = sous.add_parser("meta", help="récupère les combats des joueurs de ton niveau (méta)")
+    p_rapport = sous.add_parser("rapport", help="génère rapport.html à partir des données déjà collectées")
+    p_tout = sous.add_parser("tout", help="collecte, méta puis rapport (commande par défaut)")
+    for p in (p_rapport, p_tout):
         p.add_argument("--ouvrir", action="store_true", help="ouvre le rapport dans le navigateur")
+    for p in (p_meta, p_tout):
+        p.add_argument("--joueurs", type=int, default=50, help="nombre d'adversaires à suivre (défaut 50)")
+        p.add_argument("--top", type=int, default=25, help="meilleurs joueurs du classé à ajouter (défaut 25)")
     args = parser.parse_args(argv)
-    commandes = {"test": commande_test, "collecte": commande_collecte,
+    commandes = {"test": commande_test, "collecte": commande_collecte, "meta": commande_meta,
                  "rapport": commande_rapport, "tout": commande_tout}
     try:
         return commandes.get(args.commande or "tout")(args)

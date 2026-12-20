@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from html import escape
 
-from . import analyse
+from . import analyse, conseils
 
 try:
     from zoneinfo import ZoneInfo
@@ -39,7 +39,7 @@ def _pct(t):
 
 def _bilan(b):
     eg = f" · {b['egalites']}\u00a0N" if b.get("egalites") else ""
-    return f"{b['victoires']}\u00a0V · {b['defaites']}\u00a0D{eg}"
+    return f"{b['victoires']}\u00a0V\u00a0· {b['defaites']}\u00a0D{eg}"
 
 
 def _cartes(deck):
@@ -212,6 +212,121 @@ def _section_clan(instantane, verif):
                     f"{clan['nb_courses_historique']} dernières de l'historique. Inactif : pas vu depuis 7 jours.")
 
 
+def _menace(m):
+    avec = f'<div class="avec">souvent avec {escape(", ".join(m["avec"][:4]))}</div>' if m["avec"] else ""
+    return escape(m["carte"]) + avec
+
+
+def _ecart(e):
+    pts = round(e * 100)
+    classe = "bon" if pts >= 3 else "mauvais" if pts <= -3 else "neutre"
+    return f'<span class="{classe}">{"+" if pts > 0 else ""}{pts} pts</span>'
+
+
+def _liste_cartes(noms):
+    return '<div class="cartes">' + "".join(f'<span class="carte">{escape(n)}</span>' for n in noms) + "</div>"
+
+
+ICONES = {"deck": "Deck", "menace": "Menace", "jeu": "Jeu", "meta": "Méta", "info": "Info"}
+
+
+def _section_conseils(syn):
+    if not syn["conseils"]:
+        contenu = '<p class="vide">Rien d\'alarmant pour l\'instant : continue de collecter pour affiner.</p>'
+    else:
+        contenu = '<ol class="conseils">' + "".join(
+            f'<li><span class="badge {t}">{ICONES[t]}</span> {escape(texte)}</li>'
+            for t, texte in syn["conseils"]) + "</ol>"
+    return _section("conseils", "Conseils prioritaires", contenu,
+                    f"Tirés de {syn['obs_moi']} de tes parties et de {syn['obs_meta']} decks observés chez "
+                    "des joueurs de ton niveau (28 derniers jours).")
+
+
+def _section_ameliorer(syn):
+    if not syn["par_deck"]:
+        return _section("ameliorer", "Améliorer mes decks",
+                        '<p class="vide">Il faut au moins 5 parties avec un même deck.</p>')
+    html = ""
+    for d in syn["par_deck"]:
+        html += f'<div class="bloc"><h3>{escape(d["nom"])} · {d["parties"]} parties · {_pct(d["taux"])}</h3>'
+        html += _cartes(d["deck"])
+        ref = d["reference"]
+        html += "<h4>Variantes de la méta (1 ou 2 cartes de différence)</h4>"
+        if ref is None or not d["variantes"]:
+            html += '<p class="vide">Pas assez de decks proches dans la méta pour comparer.</p>'
+        else:
+            exact = (f"ta version exacte : {_pct(ref['taux'])} sur {ref['parties']} parties"
+                     if ref["parties"] else "ta version exacte n'apparaît pas dans la méta")
+            html += (f'<p class="intro">{ref["proches"]} parties de decks proches observées ; {exact}. '
+                     "Gain = différence de taux de victoire estimé avec ta version.</p>")
+            html += _tableau(["Retirer", "Ajouter", "Parties", "Victoires", "Gain"], [
+                [_liste_cartes(v["retire"]), _liste_cartes(v["ajoute"]), v["parties"], _pct(v["taux"]),
+                 _ecart(v["gain"])] for v in d["variantes"]])
+        html += "<h4>Ce qui bat ce deck</h4>"
+        html += _tableau(["Carte adverse", "Parties", "Mes victoires", "Écart à ma moyenne"], [
+            [_menace(m), m["parties"], _pct(m["taux"]), _ecart(m["ecart"])]
+            for m in d["menaces"] if m["ecart"] < 0])
+        for menace, liste in d["contres"].items():
+            if liste:
+                html += (f"<h4>Contre {escape(menace)} : cartes qui marchent le mieux dans la méta "
+                         "(parmi celles que tu possèdes)</h4>")
+                html += _tableau(["Carte", "Ton niveau", "Parties face à elle", "Victoires", "Gain"], [
+                    [escape(c["carte"]), c["niveau"] if c["niveau"] is not None else "–", c["parties"],
+                     _pct(c["taux"]), _ecart(c["gain"])] for c in liste])
+        html += "</div>"
+    return _section("ameliorer", "Améliorer mes decks", html,
+                    "Pour tes decks les plus joués : ce que font mieux les joueurs de ton niveau, et ce qui te bat. "
+                    "Les pourcentages sont « prudents » : un petit échantillon est ramené vers la moyenne.")
+
+
+def _section_faiblesses(syn):
+    html = "<h3>Cartes adverses</h3>"
+    html += _tableau(["Carte adverse", "Parties", "Bilan", "Mes victoires", "Écart à ma moyenne"], [
+        [_menace(m), m["parties"], f"{m['victoires']}\u00a0V · {m['parties'] - m['victoires']}\u00a0D",
+         _pct(m["taux"]), _ecart(m["ecart"])] for m in syn["menaces"] if m["ecart"] < 0])
+    html += "<h3>Archétypes adverses</h3>"
+    html += _tableau(["Archétype", "Parties", "Mes victoires", "Écart à ma moyenne"], [
+        [escape(a["nom"]), a["parties"], _pct(a["taux"]), _ecart(a["ecart"])] for a in syn["archetypes_adverses"]])
+    return _section("faiblesses", "Ce contre quoi je perds", html,
+                    f"Ta moyenne : {_pct(syn['base'])}. Classé de la pire à la moins pire, au moins 3 parties.")
+
+
+def _section_meta(syn):
+    if not syn["obs_meta"]:
+        return _section("meta", "Méta à ton niveau",
+                        '<p class="vide">Pas encore de données : lance « python -m crstats meta ».</p>')
+    html = "<h3>Archétypes</h3>"
+    html += _tableau(["Archétype", "Joué", "Parties", "Victoires"], [
+        [escape(a["nom"]), f"{_nb(a['usage'] * 100, 1)} %", a["parties"], _pct(a["taux"])]
+        for a in syn["meta_archetypes"]])
+    gauche = _tableau(["Carte la plus jouée", "Présence", "Victoires"], [
+        [escape(c["carte"]), f"{_nb(c['usage'] * 100)} %", _pct(c["taux"])] for c in syn["meta_cartes"][:15]])
+    fortes = sorted([c for c in syn["meta_cartes"] if c["usage"] >= 0.03],
+                    key=lambda c: c["taux_ajuste"], reverse=True)[:15]
+    droite = _tableau(["Carte qui gagne le plus", "Présence", "Victoires"], [
+        [escape(c["carte"]), f"{_nb(c['usage'] * 100)} %", _pct(c["taux"])] for c in fortes])
+    html += f'<h3>Cartes</h3><div class="deux">{gauche}{droite}</div>'
+    html += "<h3>Decks qui gagnent le plus</h3>"
+    html += _tableau(["Deck", "Parties", "Victoires"], [
+        [f"<b>{escape(d['nom'])}</b>{_cartes(d['deck'])}", d["parties"], _pct(d["taux"])]
+        for d in syn["meta_decks"]], "decks")
+    return _section("meta", "Méta à ton niveau", html,
+                    f"{syn['obs_meta']} decks observés dans les combats récents de tes adversaires "
+                    "et des meilleurs joueurs du classé (28 derniers jours, tes propres combats exclus).")
+
+
+def _section_jeu(syn):
+    jeu = syn["jeu"]
+    entetes = ["Situation", "Parties", "Victoires"]
+    html = ""
+    for titre, cle in (("Après des défaites", "apres_defaites"), ("Longueur de session", "session"),
+                       ("Moment de la journée", "heures"), ("Niveau des cartes face à l'adversaire", "niveaux")):
+        html += f"<h3>{titre}</h3>" + _tableau(entetes, [[escape(l["nom"]), l["parties"], _pct(l["taux"])]
+                                                        for l in jeu[cle]])
+    return _section("jeu", "Ma façon de jouer", html,
+                    f"Ta moyenne : {_pct(jeu['base'])}. Une session s'arrête après 45 minutes sans jouer.")
+
+
 # --------------------------------------------------------------------------- page
 
 CSS = """
@@ -244,12 +359,19 @@ tr:last-child td{border-bottom:0}
 .detail{color:var(--doux);font-size:13px}
 .deux{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px}
 .encadre{border-left:3px solid var(--accent);padding:10px 14px;margin:14px 0;background:var(--fond);border-radius:0 8px 8px 0;font-size:14px}
-.vide{color:var(--doux);font-style:italic}
+.vide{color:var(--doux);font-style:italic}.avec{color:var(--doux);font-size:12px}
+h4{margin:16px 0 6px;font-size:14px;color:var(--doux);font-weight:600}
+.bloc{border-top:1px solid var(--ligne);padding-top:6px;margin-top:14px}.bloc:first-of-type{border-top:0}
+.conseils{margin:8px 0 0;padding-left:22px}.conseils li{margin:8px 0}
+.badge{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;margin-right:4px;
+border:1px solid currentColor;text-transform:uppercase;letter-spacing:.03em}
+.badge.deck,.badge.meta{color:var(--accent)}.badge.menace{color:var(--mauvais)}.badge.jeu{color:var(--evo)}
+.badge.info{color:var(--doux)}
 footer{color:var(--doux);font-size:13px;text-align:center;padding-bottom:30px}
 """
 
 
-def generer(instantane, combats_bruts, tag_joueur, maintenant=None):
+def generer(instantane, combats_bruts, tag_joueur, meta_bruts=(), maintenant=None):
     maintenant = maintenant or datetime.now(timezone.utc)
     joueur = instantane.get("joueur")
     combats = analyse.lire_combats(combats_bruts, tag_joueur)
@@ -257,10 +379,16 @@ def generer(instantane, combats_bruts, tag_joueur, maintenant=None):
     verif = analyse.verification_guerre(instantane, combats, tag_joueur)
     date_collecte = analyse.date_api(instantane.get("date")) if instantane.get("date") else None
 
+    syn = conseils.synthese(combats, combats_bruts, list(meta_bruts), joueur, tag_joueur)
     sections = [
         _section_profil(profil, combats),
-        _section_types(combats),
+        _section_conseils(syn),
         _section_decks(combats),
+        _section_ameliorer(syn),
+        _section_faiblesses(syn),
+        _section_meta(syn),
+        _section_jeu(syn),
+        _section_types(combats),
         _section_adversaires(combats),
         _section_elixir(combats),
         _section_cartes(joueur, combats),
@@ -272,8 +400,9 @@ def generer(instantane, combats_bruts, tag_joueur, maintenant=None):
         avertissement = ('<div class="encadre">Données incomplètes lors de la dernière collecte : '
                          + "; ".join(f"{escape(k)} : {escape(v)}" for k, v in erreurs.items()) + "</div>")
     nom = escape((profil or {}).get("nom") or tag_joueur)
-    liens = [("profil", "Profil"), ("types", "Types"), ("decks", "Decks"), ("adversaires", "Adversaires"),
-             ("elixir", "Élixir"), ("cartes", "Cartes à monter"), ("clan", "Clan")]
+    liens = [("profil", "Profil"), ("conseils", "Conseils"), ("decks", "Decks"), ("ameliorer", "Améliorer"),
+             ("faiblesses", "Faiblesses"), ("meta", "Méta"), ("jeu", "Façon de jouer"), ("types", "Types"),
+             ("adversaires", "Adversaires"), ("elixir", "Élixir"), ("cartes", "Cartes à monter"), ("clan", "Clan")]
     nav = "".join(f'<a href="#{i}">{t}</a>' for i, t in liens)
     return f"""<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">

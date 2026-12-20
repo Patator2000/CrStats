@@ -90,5 +90,9 @@ class ClientCR:
     def course_en_cours(self, tag):
         return self._get(f"/clans/{self._tag(tag)}/currentriverrace")
 
+    def classement_voie_des_legendes(self, limite=50, lieu="global"):
+        """Meilleurs joueurs classés de la saison en cours."""
+        return self._get(f"/locations/{lieu}/pathoflegend/players", {"limit": limite})
+
     def historique_courses(self, tag, limite=10):
         return self._get(f"/clans/{self._tag(tag)}/riverracelog", {"limit": limite})
