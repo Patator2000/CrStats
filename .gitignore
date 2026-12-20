@@ -1,0 +1,8 @@
+# Clé API : ne jamais la versionner
+.env
+# Données personnelles collectées et rapport généré
+donnees/
+rapport.html
+__pycache__/
+*.pyc
+.venv/
