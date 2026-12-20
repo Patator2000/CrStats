@@ -4,17 +4,14 @@ Outil Python d'analyse Clash Royale pour le joueur `#YL9PU2LV0` et le clan Carp 
 
 Il interroge l'API officielle, archive chaque combat dans un fichier local (sans doublons, pour garder plus que les 25 derniers combats), observe la méta chez les joueurs de ton niveau et produit un rapport HTML en français :
 
-- **conseils prioritaires** : quoi changer dans ton deck, ta plus grosse menace, tes habitudes qui coûtent des victoires ;
-- **améliorer mes decks** : pour chaque deck principal, les variantes de la méta à 1 ou 2 cartes près qui gagnent plus, ce qui te bat, et les cartes de ta collection qui marchent le mieux contre ces menaces ;
-- **ce contre quoi je perds** : cartes et archétypes adverses contre lesquels tu gagnes moins que ta moyenne ;
-- **méta à ton niveau** : archétypes, cartes les plus jouées et les plus gagnantes, meilleurs decks ;
-- **ma façon de jouer** : taux de victoire après des défaites, selon la longueur de session, l'heure et le niveau des cartes ;
-- profil, collection et évolutions ;
-- taux de victoire par type de partie et par deck (une manche de duel = une partie avec le deck joué) ;
-- decks et cartes adverses les plus fréquents et les plus problématiques ;
-- élixir gaspillé moyen et pires combats ;
-- cartes à monter en priorité dans les decks réellement joués ;
-- activité et participation à la guerre de chaque membre du clan, plus une vérification des decks de guerre de ton compte.
+- **tes priorités** : les 3 actions qui devraient te faire gagner le plus, avec pourquoi et comment ;
+- **ton deck** : contre quels decks il gagne facilement ou difficilement, et le changement de carte conseillé d'après les joueurs de ton niveau ;
+- **contre quoi tu perds** : tes pires adversaires, comment jouer contre, et les cartes de ta collection qui marchent contre eux ;
+- **ta façon de jouer** : défaites en série, longues sessions, élixir gaspillé, défaites serrées ou écrasantes, moment de la journée, niveau des cartes ;
+- **cartes à monter** et **résumé du clan** (inactifs à retirer, membres à relancer pour la guerre) ;
+- tous les tableaux détaillés, repliés en bas du rapport.
+
+Les noms de cartes sont affichés en français (liste dans `crstats/textes.py`, à compléter si une carte reste en anglais).
 
 Python 3.9 ou plus récent suffit : aucune bibliothèque à installer.
 
@@ -47,8 +44,8 @@ Les pourcentages des analyses d'amélioration sont « prudents » : un petit éc
 
 ## Bon à savoir
 
-- Les noms de cartes sont ceux de l'API (en anglais). Les niveaux sont convertis dans l'échelle du jeu (1 à 16).
-- Une carte en orange dans le rapport est jouée évoluée ; un même deck avec ou sans évolution compte comme deux decks.
+- Les niveaux sont convertis dans l'échelle du jeu (1 à 16).
+- Une carte en orange dans le rapport est jouée évoluée.
 - Pour un duel de guerre, l'élixir gaspillé donné par l'API est le total de toutes les manches.
 
 ## Tests

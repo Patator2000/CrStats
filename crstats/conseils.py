@@ -346,8 +346,140 @@ def facon_de_jouer(combats, obs_moi, ecart_session=timedelta(minutes=45)):
 
 # --------------------------------------------------------------------------- synthèse
 
+TYPES_DUEL = ("riverRaceDuel", "riverRaceDuelColosseum")
+
+
+def _contient(brut, tag):
+    return any(p.get("tag") == tag for cote in ("team", "opponent") for p in brut.get(cote) or [])
+
+
+def _pct(t):
+    return f"{round(t * 100)} %"
+
+
+def _virgule(x):
+    return f"{x:.1f}".replace(".", ",")
+
+
+def condition_victoire(deck):
+    """La carte qui définit un deck adverse (Mega Knight, Golem…)."""
+    for w in CONDITIONS_VICTOIRE:
+        if w in deck:
+            return w
+    return None
+
+
+def matchups(obs_deck, min_parties=3):
+    """Mes résultats par condition de victoire adverse, classés en facile / équilibré / difficile."""
+    base = taux_base(obs_deck)
+    groupes = defaultdict(list)
+    for o in obs_deck:
+        groupes[condition_victoire(o.deck_adv) or "Autres decks"].append(o.victoire)
+    sortie = {"facile": [], "equilibre": [], "difficile": []}
+    for nom, res in groupes.items():
+        v, n = bilan(res)
+        if n < min_parties:
+            continue
+        t = ajuste(v, n, 0.5, k=6)
+        cat = "facile" if t >= 0.58 else "difficile" if t < 0.45 else "equilibre"
+        sortie[cat].append({"nom": nom, "victoires": v, "parties": n, "taux": v / n})
+    for liste in sortie.values():
+        liste.sort(key=lambda l: l["parties"], reverse=True)
+    return sortie, base
+
+
+def habitudes(combats, obs_moi):
+    """Constats sur ta façon de jouer : (ok, titre, constat, action). Les alertes d'abord."""
+    jeu = facon_de_jouer(combats, obs_moi)
+    base = jeu["base"]
+    constats = []
+    if base is None:
+        return constats, jeu
+
+    def ligne(groupe, nom):
+        return next((l for l in jeu[groupe] if l["nom"] == nom), None)
+
+    serie = ligne("apres_defaites", "2 défaites ou plus")
+    if serie and serie["parties"] >= 8:
+        mauvais = serie["taux"] < base - 0.08
+        constats.append((not mauvais, "Après 2 défaites d'affilée",
+                         f"tu gagnes {_pct(serie['taux'])} des parties suivantes (moyenne {_pct(base)}).",
+                         "Arrête-toi après 2 défaites d'affilée : reviens plus tard, à tête reposée."
+                         if mauvais else "Tu ne t'énerves pas après une défaite : continue comme ça."))
+
+    longue = ligne("session", "7e partie et au-delà")
+    if longue and longue["parties"] >= 8:
+        mauvais = longue["taux"] < base - 0.08
+        constats.append((not mauvais, "Longues sessions",
+                         f"à partir de la 7e partie d'affilée, tu gagnes {_pct(longue['taux'])}.",
+                         "Joue par sessions de 5 ou 6 parties maximum." if mauvais
+                         else "Ta concentration tient sur les longues sessions."))
+
+    hors_duel = [c for c in combats if c.type_code not in TYPES_DUEL and c.elixir_gaspille is not None]
+    perdus = [c.elixir_gaspille for c in hors_duel if c.victoire is False]
+    gagnes = [c.elixir_gaspille for c in hors_duel if c.victoire is True]
+    if len(perdus) >= 5 and len(gagnes) >= 5:
+        mp, mg = sum(perdus) / len(perdus), sum(gagnes) / len(gagnes)
+        mauvais = mp > mg + 0.7 or mp > 3
+        constats.append((not mauvais, "Élixir gaspillé",
+                         f"{_virgule(mp)} en moyenne quand tu perds, {_virgule(mg)} quand tu gagnes.",
+                         "Quand ta barre est presque pleine, pose quelque chose (une carte pas chère au fond "
+                         "suffit) : de l'élixir perdu, c'est une carte en moins." if mauvais
+                         else "Tu gères bien ton élixir."))
+
+    decides = [c for c in combats if c.victoire is False and c.type_code not in TYPES_DUEL
+               and c.type_code != "boatBattle"]
+    if len(decides) >= 8:
+        serrees = sum(1 for c in decides if c.couronnes_adverses - c.couronnes <= 1)
+        ecrasees = sum(1 for c in decides if c.couronnes_adverses >= 3)
+        if ecrasees / len(decides) >= 0.35:
+            constats.append((False, "Défaites écrasantes",
+                             f"{_pct(ecrasees / len(decides))} de tes défaites finissent à 3 couronnes.",
+                             "Quand tu perds une tour, arrête d'attaquer à tout prix : défends près de ta tour "
+                             "du roi et contre-attaque seulement avec ce qui a survécu."))
+        elif serrees / len(decides) >= 0.6:
+            constats.append((False, "Défaites serrées",
+                             f"{_pct(serrees / len(decides))} de tes défaites se jouent à une couronne près.",
+                             "Tu n'es pas loin : en double élixir, garde ton sort pour finir une tour abîmée "
+                             "et ne lance pas d'attaque à l'aveugle en prolongation."))
+
+    faible = ligne("niveaux", "mes cartes plus faibles (−0,5 niveau ou plus)")
+    if faible and faible["parties"] >= 8 and faible["taux"] < base - 0.08:
+        constats.append((False, "Niveau des cartes",
+                         f"face à des cartes plus fortes que les tiennes, tu gagnes {_pct(faible['taux'])}.",
+                         "Ce n'est pas ton jeu : monte d'abord les cartes de la liste « Cartes à monter »."))
+
+    heures = [l for l in jeu["heures"] if l["parties"] >= 8]
+    if len(heures) >= 2:
+        moments = {"matin": "le matin", "après-midi": "l'après-midi", "soirée": "en soirée", "nuit": "la nuit"}
+        meilleure = max(heures, key=lambda l: l["taux"])
+        pire = min(heures, key=lambda l: l["taux"])
+        if meilleure["taux"] - pire["taux"] >= 0.12:
+            m1, m2 = (moments[l["nom"].split(" (")[0]] for l in (meilleure, pire))
+            constats.append((False, "Moment de la journée",
+                             f"tu gagnes {_pct(meilleure['taux'])} {m1} mais {_pct(pire['taux'])} {m2}.",
+                             f"Garde tes parties importantes (classé, guerre) pour {m1}."))
+
+    constats.sort(key=lambda c: c[0])  # alertes (False) d'abord
+    return constats, jeu
+
+
+def forme(combats, jours=7):
+    """Taux de victoire des derniers jours comparé à avant."""
+    dates = [c.date for c in combats if c.victoire is not None]
+    if not dates:
+        return None
+    limite = max(dates) - timedelta(days=jours)
+    recent = bilan(c.victoire for c in combats if c.date >= limite)
+    avant = bilan(c.victoire for c in combats if c.date < limite)
+    return {"recent": recent[0] / recent[1] if recent[1] else None, "parties_recent": recent[1],
+            "avant": avant[0] / avant[1] if avant[1] else None, "parties_avant": avant[1], "jours": jours}
+
+
 def synthese(combats, bruts_moi, bruts_meta, joueur, tag):
-    """Toutes les analyses d'amélioration, plus une liste de conseils prioritaires."""
+    """Toutes les analyses, du plus important au plus détaillé."""
+    from .textes import JOUER_CONTRE  # import local : évite une dépendance circulaire
+
     obs_moi = list(observations(bruts_moi, tag=tag))
     obs_meta = recentes(observations([b for b in bruts_meta if not _contient(b, tag)],
                                      types=TYPES_META, deux_cotes=True))
@@ -358,106 +490,65 @@ def synthese(combats, bruts_moi, bruts_meta, joueur, tag):
     par_deck = []
     for deck in principaux:
         obs_deck = [o for o in obs_moi if o.deck == deck]
-        m, b = menaces(obs_deck, min_parties=3)
         ref, var = variantes(deck, obs_meta)
-        contres_deck = {}
-        for menace in [l for l in m if l["ecart"] < -0.04][:3]:
-            contres_deck[menace["carte"]] = contres(menace["carte"], obs_meta, collection, exclure=deck)
         v, n = bilan(o.victoire for o in obs_deck)
+        mu, _ = matchups(obs_deck)
         par_deck.append({"deck": tuple(sorted(deck)), "nom": nom_deck(tuple(sorted(deck))),
-                         "parties": n, "taux": v / n if n else None, "menaces": m[:6],
-                         "reference": ref, "variantes": var, "contres": contres_deck})
+                         "parties": n, "taux": v / n if n else None, "matchups": mu,
+                         "reference": ref, "variantes": var,
+                         "conseil_variante": next((x for x in var if x["gain"] >= 0.03 and x["parties"] >= 15), None)})
 
-    jeu = facon_de_jouer(combats, obs_moi)
-    resultat = {
-        "obs_moi": len(obs_moi), "obs_meta": len(obs_meta), "base": base,
-        "menaces": mes_menaces[:12], "archetypes_adverses": archetypes_adverses(obs_moi)[:10],
-        "meta_cartes": meta_cartes(obs_meta), "meta_archetypes": meta_archetypes(obs_meta)[:12],
-        "meta_decks": meta_decks(obs_meta), "par_deck": par_deck, "jeu": jeu,
-    }
-    resultat["conseils"] = _conseils(resultat, combats, collection, principaux)
-    return resultat
-
-
-def _contient(brut, tag):
-    return any(p.get("tag") == tag for cote in ("team", "opponent") for p in brut.get(cote) or [])
-
-
-def _virgule(x):
-    return f"{x:.1f}".replace(".", ",")
-
-
-def _pct(t):
-    return f"{round(t * 100)} %"
-
-
-def _conseils(r, combats, collection, principaux):
-    """Conseils prioritaires, du plus important au moins important. Texte brut (échappé à l'affichage)."""
-    conseils = []
-    if r["obs_moi"] < 60:
-        conseils.append(("info", f"Seulement {r['obs_moi']} parties analysées : relance la collecte "
-                                  "chaque jour pour des conclusions plus fiables."))
-    if r["obs_meta"] < 300:
-        conseils.append(("info", f"Méta encore peu fournie ({r['obs_meta']} decks observés) : lance "
-                                  "« python -m crstats meta » pour l'enrichir."))
-
-    for d in r["par_deck"][:2]:
-        meilleure = next((v for v in d["variantes"] if v["gain"] >= 0.03 and v["parties"] >= 15), None)
-        if meilleure:
-            conseils.append(("deck", f"Deck {d['nom']} : dans la méta, la variante "
-                             f"−{', '.join(meilleure['retire'])} +{', '.join(meilleure['ajoute'])} gagne "
-                             f"{_pct(meilleure['taux'])} sur {meilleure['parties']} parties, soit environ "
-                             f"+{round(meilleure['gain'] * 100)} points par rapport à ta version."))
-
-    for rang, m in enumerate(r["menaces"][:2]):
-        if m["ecart"] > -0.06 or m["parties"] < 5:
+    deck_principal = principaux[0] if principaux else frozenset()
+    pires = []
+    for m in mes_menaces:
+        if m["ecart"] > -0.04 or m["parties"] < 4 or len(pires) >= 3:
             continue
-        avec = f" (souvent jouée avec {', '.join(m['avec'][:3])})" if m["avec"] else ""
-        texte = (f"{m['carte']}{avec} est {'ta plus grosse' if rang == 0 else 'une autre'} menace : "
-                 f"{m['victoires']} victoires sur "
-                 f"{m['parties']} parties quand l'adversaire la joue ({_pct(m['taux'])}, contre "
-                 f"{_pct(r['base'])} en moyenne).")
-        for d in r["par_deck"]:
-            c = (d["contres"].get(m["carte"]) or [])
-            c = [x for x in c if x["gain"] > 0.02]
-            if c:
-                texte += (f" Avec ton deck {d['nom']}, les cartes qui s'en sortent le mieux face à elle dans "
-                          f"la méta : {', '.join(x['carte'] for x in c[:3])}.")
-                break
-        conseils.append(("menace", texte))
+        c = [x for x in contres(m["carte"], obs_meta, collection, exclure=deck_principal) if x["gain"] > 0.02]
+        pires.append({**m, "conseil": JOUER_CONTRE.get(m["carte"]), "contres": c[:3]})
 
-    jeu = r["jeu"]
-    serie = next((l for l in jeu["apres_defaites"] if l["nom"] == "2 défaites ou plus"), None)
-    if serie and jeu["base"] and serie["parties"] >= 8 and serie["taux"] < jeu["base"] - 0.08:
-        conseils.append(("jeu", f"Après 2 défaites d'affilée, tu ne gagnes plus que {_pct(serie['taux'])} "
-                                f"(sur {serie['parties']} parties). Fais une pause après 2 défaites."))
-    longue = next((l for l in jeu["session"] if l["nom"] == "7e partie et au-delà"), None)
-    if longue and jeu["base"] and longue["parties"] >= 8 and longue["taux"] < jeu["base"] - 0.08:
-        conseils.append(("jeu", f"À partir de la 7e partie d'une session, ton taux tombe à "
-                                f"{_pct(longue['taux'])} : des sessions plus courtes te réussiraient mieux."))
-    faible = next((l for l in jeu["niveaux"] if l["nom"].startswith("mes cartes plus faibles")), None)
-    if faible and jeu["base"] and faible["parties"] >= 8 and faible["taux"] < jeu["base"] - 0.08:
-        conseils.append(("jeu", f"Quand tes cartes ont un demi-niveau de moins que l'adversaire, tu gagnes "
-                                f"{_pct(faible['taux'])} : monte en priorité les cartes de la section "
-                                "« Cartes à monter »."))
+    constats, jeu = habitudes(combats, obs_moi)
+    r = {"obs_moi": len(obs_moi), "obs_meta": len(obs_meta), "base": base,
+         "menaces": mes_menaces[:12], "pires": pires, "archetypes_adverses": archetypes_adverses(obs_moi)[:10],
+         "meta_cartes": meta_cartes(obs_meta), "meta_archetypes": meta_archetypes(obs_meta)[:12],
+         "meta_decks": meta_decks(obs_meta), "par_deck": par_deck, "jeu": jeu, "habitudes": constats,
+         "forme": forme(combats)}
+    r["priorites"] = priorites(r)
+    return r
 
-    perdus = [c.elixir_gaspille for c in combats if c.victoire is False and c.elixir_gaspille is not None
-              and c.type_code not in ("riverRaceDuel", "riverRaceDuelColosseum")]
-    gagnes = [c.elixir_gaspille for c in combats if c.victoire is True and c.elixir_gaspille is not None
-              and c.type_code not in ("riverRaceDuel", "riverRaceDuelColosseum")]
-    if len(perdus) >= 5 and len(gagnes) >= 5:
-        mp, mg = sum(perdus) / len(perdus), sum(gagnes) / len(gagnes)
-        if mp > mg + 0.7:
-            conseils.append(("jeu", f"Tu gaspilles {_virgule(mp)} élixir en moyenne quand tu perds, contre "
-                                    f"{_virgule(mg)} quand tu gagnes : en défense, pose une carte avant que ta "
-                                    "barre soit pleine (un cycle bon marché suffit)."))
 
-    if principaux and r["meta_cartes"]:
-        jouees = set().union(*principaux)
-        fortes = [l for l in r["meta_cartes"] if l["usage"] >= 0.04 and l["taux_ajuste"] >= 0.52
-                  and l["carte"] not in jouees and l["carte"] in collection
-                  and niveau_jeu(collection[l["carte"]]) >= 15][:4]
-        if fortes:
-            conseils.append(("meta", "Cartes fortes de la méta que tu as déjà au niveau 15 ou 16 sans les jouer : "
-                             + ", ".join(f"{l['carte']} ({_pct(l['taux'])})" for l in fortes) + "."))
-    return conseils
+def priorites(r, nb=3):
+    """Les actions qui devraient te faire gagner le plus, en langage simple."""
+    from .textes import fr
+
+    candidats = []  # (importance, titre, pourquoi, action)
+    for d in r["par_deck"][:2]:
+        x = d["conseil_variante"]
+        if x:
+            candidats.append((x["gain"] * 1.5,
+                              f"Remplace {', '.join(map(fr, x['retire']))} par {', '.join(map(fr, x['ajoute']))}",
+                              f"Dans ton deck {fr(d['nom'].split(' + ')[0])}, les joueurs de ton niveau qui font ce "
+                              f"changement gagnent {_pct(x['taux'])} de leurs parties ({x['parties']} parties "
+                              f"observées), environ {round(x['gain'] * 100)} points de plus que ta version.",
+                              "Essaie la nouvelle version sur une vingtaine de parties, puis regarde le prochain rapport."))
+    for m in r["pires"][:2]:
+        action = m["conseil"] or "Regarde des replays de parties perdues contre cette carte pour repérer ce qui coince."
+        if m["contres"]:
+            action += f" Dans ta collection, ce qui marche le mieux contre : {', '.join(fr(c['carte']) for c in m['contres'])}."
+        candidats.append((-m["ecart"] * min(m["parties"], 30) / 15,
+                          f"Apprends à jouer contre {fr(m['carte'])}",
+                          f"Quand ton adversaire la joue, tu ne gagnes que {_pct(m['taux'])} ({m['victoires']} sur {m['parties']}), "
+                          f"contre {_pct(r['base'])} en moyenne.", action))
+    for ok, titre, constat, action in r["habitudes"]:
+        if not ok:
+            candidats.append((0.08, titre, constat[0].upper() + constat[1:], action))
+    if r["obs_moi"] < 60:
+        candidats.append((0.01, "Collecte tous les jours",
+                          f"Seulement {r['obs_moi']} parties analysées pour l'instant.",
+                          "Lance « py -m crstats tout » chaque jour : l'API ne garde que tes 25 derniers combats."))
+    candidats.sort(key=lambda c: c[0], reverse=True)
+    vus, sortie = set(), []
+    for _, titre, pourquoi, action in candidats:
+        if titre not in vus:
+            vus.add(titre)
+            sortie.append({"titre": titre, "pourquoi": pourquoi, "action": action})
+    return sortie[:nb]

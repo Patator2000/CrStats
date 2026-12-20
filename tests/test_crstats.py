@@ -84,12 +84,13 @@ class TestAnalyse(unittest.TestCase):
 
     def test_rapport(self):
         html = rapport.generer(exemple.instantane(), exemple.journal(), exemple.MOI, exemple.meta())
-        for titre in ("Conseils prioritaires", "Améliorer mes decks", "Méta à ton niveau", "Ma façon de jouer","Mes decks", "Adversaires", "Élixir gaspillé", "Cartes à monter", "Clan Carp Hunters"):
+        for titre in ("Tes priorités", "Ton deck", "Contre quoi tu perds", "Ta façon de jouer",
+                      "Cartes à monter", "Ton clan : Carp Hunters", "La méta à ton niveau", "Méga chevalier"):
             self.assertIn(titre, html)
 
     def test_rapport_sans_donnees(self):
         html = rapport.generer({}, [], exemple.MOI)
-        self.assertIn("Pas encore de données", html)
+        self.assertIn("Pas encore assez de données", html)
 
 
 class TestConseils(unittest.TestCase):
@@ -127,9 +128,22 @@ class TestConseils(unittest.TestCase):
     def test_synthese_conseille_la_variante(self):
         combats = analyse.lire_combats(exemple.journal(), exemple.MOI)
         syn = conseils.synthese(combats, exemple.journal(), exemple.meta(), exemple.joueur(), exemple.MOI)
-        textes = " ".join(t for _, t in syn["conseils"])
-        self.assertIn("+Tesla", textes)
-        self.assertIn("menace", textes)
+        titres = [p["titre"] for p in syn["priorites"]]
+        self.assertEqual(titres[0], "Remplace Canon par Tesla")
+        self.assertIn("Apprends à jouer contre Méga chevalier", titres)
+        self.assertLessEqual(len(titres), 3)
+
+    def test_matchups(self):
+        deck = frozenset(n for n, *_ in exemple.HOG)
+        mu, _ = conseils.matchups([o for o in self.obs_moi if o.deck == deck])
+        noms = {m["nom"]: cat for cat, liste in mu.items() for m in liste}
+        self.assertEqual(noms["Mega Knight"], "equilibre")
+        self.assertEqual(noms["Golem"], "facile")
+
+    def test_menaces_groupees_par_condition_de_victoire(self):
+        lignes, _ = conseils.menaces(self.obs_moi)
+        self.assertEqual(lignes[0]["carte"], "Mega Knight")
+        self.assertIn("Inferno Dragon", lignes[0]["avec"])
 
     def test_meta_exclut_mes_combats(self):
         tags = meta.tags_adversaires(exemple.journal(), exemple.MOI, 10)

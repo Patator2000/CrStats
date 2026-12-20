@@ -26,12 +26,11 @@ LIBELLES_TYPES = {
 TYPES_GUERRE = {"riverRacePvP", "riverRaceDuel", "riverRaceDuelColosseum", "boatBattle"}
 
 # Cartes « condition de victoire », pour donner un nom lisible aux decks.
-CONDITIONS_VICTOIRE = [
-    "Hog Rider", "P.E.K.K.A", "Golem", "Giant", "Royal Giant", "Goblin Giant",
-    "Electro Giant", "Lava Hound", "Balloon", "X-Bow", "Mortar", "Miner",
-    "Graveyard", "Royal Hogs", "Ram Rider", "Battle Ram", "Elixir Golem",
-    "Goblin Barrel", "Wall Breakers", "Three Musketeers", "Sparky", "Mega Knight",
-    "Goblin Drill", "Royal Recruits", "Giant Skeleton", "Skeleton Barrel",
+CONDITIONS_VICTOIRE = [  # de la plus « structurante » à la moins : la première trouvée nomme le deck
+    "Golem", "Lava Hound", "Electro Giant", "Mega Knight", "P.E.K.K.A", "Giant", "Royal Giant",
+    "Goblin Giant", "Elixir Golem", "Hog Rider", "Balloon", "X-Bow", "Mortar", "Graveyard",
+    "Three Musketeers", "Sparky", "Goblin Drill", "Ram Rider", "Battle Ram", "Royal Hogs",
+    "Royal Recruits", "Giant Skeleton", "Goblin Barrel", "Miner", "Wall Breakers", "Skeleton Barrel",
     "Goblin Machine", "Rune Giant", "Boss Bandit",
 ]
 
