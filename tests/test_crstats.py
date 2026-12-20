@@ -122,8 +122,9 @@ class TestAnalyse(unittest.TestCase):
     def test_rapport(self):
         html = rapport.generer(exemple.instantane(), exemple.journal(), exemple.MOI, exemple.meta())
         for titre in ("Tes priorités", "Ton deck", "Contre quoi tu perds", "Ta façon de jouer",
-                      "Cartes à monter", "Ton clan : Carp Hunters", "La méta à ton niveau", "Méga chevalier"):
+                      "Cartes à monter", "La méta", "Méga chevalier", "data-tri"):
             self.assertIn(titre, html)
+        self.assertNotIn("Ton clan", html)
 
     def test_rapport_sans_donnees(self):
         html = rapport.generer({}, [], exemple.MOI)
@@ -193,6 +194,9 @@ class _FauxClient:
         self.appels = []
 
     def classement_voie_des_legendes(self, limite):
+        raise ErreurAPI(404, "notFound")
+
+    def saisons(self):
         raise ErreurAPI(404, "notFound")
 
     def journal_combats(self, tag):

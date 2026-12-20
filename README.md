@@ -5,11 +5,14 @@ Outil Python d'analyse Clash Royale pour le joueur `#YL9PU2LV0` et le clan Carp 
 Il interroge l'API officielle, archive chaque combat dans un fichier local (sans doublons, pour garder plus que les 25 derniers combats), observe la méta chez les joueurs de ton niveau et produit un rapport HTML en français :
 
 - **tes priorités** : les 3 actions qui devraient te faire gagner le plus, avec pourquoi et comment ;
-- **ton deck** : contre quels decks il gagne facilement ou difficilement, et le changement de carte conseillé d'après les joueurs de ton niveau ;
+- **ton deck**, avec les images des cartes : contre quels decks il gagne facilement ou difficilement, le changement de carte conseillé, et les meilleures versions de ton archétype dans la méta (cartes à ajouter et à retirer) ;
 - **contre quoi tu perds** : tes pires adversaires, comment jouer contre, et les cartes de ta collection qui marchent contre eux ;
-- **ta façon de jouer** : défaites en série, longues sessions, élixir gaspillé, défaites serrées ou écrasantes, moment de la journée, niveau des cartes ;
-- **cartes à monter** et **résumé du clan** (inactifs à retirer, membres à relancer pour la guerre) ;
+- **ta façon de jouer** : après une ou deux défaites, longues sessions, élixir gaspillé *comparé à ton adversaire*, taux de victoire heure par heure (graphique), niveau des cartes ;
+- **cartes à monter**, plus les cartes à débloquer ou monter pour passer à une meilleure version de ton deck ;
+- **la méta**, en deux onglets : à ton niveau (tes adversaires) et top classé (si l'API donne le classement), avec des tableaux triables (clique sur un titre de colonne) ;
 - tous les tableaux détaillés, repliés en bas du rapport.
+
+Le clan n'est plus affiché dans le rapport (les données restent collectées).
 
 Les noms de cartes sont affichés en français (liste dans `crstats/textes.py`, à compléter si une carte reste en anglais).
 
@@ -47,7 +50,7 @@ python -m crstats tout --ouvrir   # collecte + méta + rapport, puis l'ouvre dan
 
 Sous Windows, remplace `python` par `py` si besoin.
 
-L'API ne donne que les 25 derniers combats : lance la collecte régulièrement (par exemple une fois par jour) pour que l'archive `donnees/combats.jsonl` se complète. Les données et le rapport restent sur l'ordinateur (ils sont ignorés par Git).
+L'API ne donne que tes 25 derniers combats (une fenêtre glissante, sans remise à zéro quotidienne) : chaque collecte ajoute les nouveaux à l'archive `donnees/combats.jsonl`. La version en ligne le fait toute seule toutes les 4 heures ; sur ton ordinateur, lance la collecte de temps en temps. Les données et le rapport restent sur l'ordinateur (ils sont ignorés par Git).
 
 ## D'où vient la méta
 

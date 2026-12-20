@@ -39,7 +39,7 @@ def combat(heure, type_, deck, deck_adv, gagne, elixir=2.0, rounds=None, adv_tag
     moi = {"tag": MOI, "name": "patator2000", "crowns": 1 if gagne else 0,
            "elixirLeaked": elixir, "cards": cartes(deck, evos=("Valkyrie", "Goblin Cage"))}
     adv = {"tag": adv_tag, "name": "Adversaire", "crowns": 0 if gagne else 1,
-           "cards": cartes(deck_adv)}
+           "elixirLeaked": round(max(0, elixir - (1.5 if gagne else -1.2)), 1), "cards": cartes(deck_adv)}
     if rounds:
         moi["rounds"], adv["rounds"] = [], []
         moi["cards"], adv["cards"] = [], []
@@ -56,7 +56,7 @@ def journal(n=60, graine=4):
     sortie = []
     for i in range(n):
         jour = 1 + i // 4
-        heure = f"{jour:02d}T18{i % 4 * 15:02d}00"
+        heure = f"{jour:02d}T{[9, 13, 18, 21][jour % 4]:02d}{i % 4 * 15:02d}00"
         adv = alea.choice([GOLEM, LOG_BAIT, MK, MK, HOG])
         if i % 7 == 3:
             r = [(PEKKA, adv, True), (HOG, GOLEM, alea.random() < .6)]
@@ -112,7 +112,9 @@ def instantane():
         passes.append({"seasonId": 120, "sectionIndex": k,
                        "standings": [{"rank": 1, "clan": {"tag": CLAN, "participants": parts}},
                                      {"rank": 2, "clan": {"tag": "#AUTRE", "participants": []}}]})
-    return {"date": "20261220T160000.000Z", "tag_joueur": MOI, "tag_clan": CLAN,
+    catalogue = {nom: {"elixir": cout, "rarete": rarete}
+                 for nom, rarete, cout in HOG + HOG_TESLA + PEKKA + GOLEM + LOG_BAIT + MK}
+    return {"date": "20261220T160000.000Z", "tag_joueur": MOI, "tag_clan": CLAN, "cartes": catalogue,
             "joueur": joueur(),
             "clan": {"tag": CLAN, "name": "Carp Hunters", "memberList": membres},
             "course": {"clan": {"tag": CLAN, "participants": participants}},
@@ -130,7 +132,7 @@ def meta(n=1500, graine=9):
         a, b = alea.choice(noms), alea.choice(noms)
         gagne = alea.random() < .5 + force[a] - force[b]
         jour, minute = 1 + i % 20, i // 20
-        sortie.append({"type": "pathOfLegend", "battleTime": f"202612{jour:02d}T{minute // 60 % 24:02d}{minute % 60:02d}00.000Z",
+        sortie.append({"_source": "top" if i % 3 == 0 else "niveau", "type": "pathOfLegend", "battleTime": f"202612{jour:02d}T{minute // 60 % 24:02d}{minute % 60:02d}00.000Z",
                        "team": [{"tag": f"#J{i}", "crowns": 1 if gagne else 0, "cards": cartes(decks[a], 15)}],
                        "opponent": [{"tag": f"#K{i}", "crowns": 0 if gagne else 1, "cards": cartes(decks[b], 15)}]})
     return sortie

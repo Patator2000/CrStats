@@ -121,6 +121,7 @@ class Combat:
     couronnes: int
     couronnes_adverses: int
     elixir_gaspille: object
+    elixir_gaspille_adverse: object = None
     parties: list = field(default_factory=list)
 
 
@@ -159,7 +160,7 @@ def lire_combat(brut, tag):
         victoire = resultat(couronnes, couronnes_adv)
 
     combat = Combat(date, code, libelle, victoire, couronnes, couronnes_adv,
-                    moi.get("elixirLeaked"))
+                    moi.get("elixirLeaked"), adv.get("elixirLeaked") if len(adversaires) == 1 else None)
 
     deck_adv_possible = len(adversaires) == 1
     manches = moi.get("rounds") or []

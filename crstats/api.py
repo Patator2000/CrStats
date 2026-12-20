@@ -94,5 +94,16 @@ class ClientCR:
         """Meilleurs joueurs classés de la saison en cours."""
         return self._get(f"/locations/{lieu}/pathoflegend/players", {"limit": limite})
 
+    def saisons(self, lieu="global"):
+        return self._get(f"/locations/{lieu}/seasonsV2")
+
+    def classement_saison(self, saison, limite=50, lieu="global"):
+        """Classement de la Voie des légendes pour une saison donnée."""
+        saison = urllib.parse.quote(str(saison), safe="")
+        return self._get(f"/locations/{lieu}/pathoflegend/{saison}/rankings/players", {"limit": limite})
+
+    def cartes(self):
+        return self._get("/cards")
+
     def historique_courses(self, tag, limite=10):
         return self._get(f"/clans/{self._tag(tag)}/riverracelog", {"limit": limite})

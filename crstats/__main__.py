@@ -22,6 +22,16 @@ def commande_test(_args):
     return 0
 
 
+def catalogue(reponse):
+    """Nom -> image, image évoluée, élixir et rareté de chaque carte du jeu."""
+    sortie = {}
+    for c in (reponse or {}).get("items", []) + (reponse or {}).get("supportItems", []):
+        icones = c.get("iconUrls") or {}
+        sortie[c.get("name")] = {"image": icones.get("medium"), "image_evo": icones.get("evolutionMedium"),
+                                 "elixir": c.get("elixirCost"), "rarete": c.get("rarity")}
+    return sortie
+
+
 def commande_collecte(_args):
     client = _client()
     tag_j, tag_c = config.tag_joueur(), config.tag_clan()
@@ -33,6 +43,7 @@ def commande_collecte(_args):
         ("clan", "clan et membres", lambda: client.clan(tag_c)),
         ("course", "course fluviale en cours", lambda: client.course_en_cours(tag_c)),
         ("historique_courses", "historique des courses", lambda: client.historique_courses(tag_c)),
+        ("cartes", "catalogue des cartes (images)", lambda: catalogue(client.cartes())),
     ]
     for cle, libelle, appel in etapes:
         try:

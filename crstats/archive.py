@@ -8,7 +8,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-CHAMPS_COMBAT = ("type", "battleTime", "boatBattleWon", "isLadderTournament")
+CHAMPS_COMBAT = ("type", "battleTime", "boatBattleWon", "isLadderTournament", "_source")
 CHAMPS_JOUEUR = ("tag", "name", "crowns", "elixirLeaked", "startingTrophies", "trophyChange")
 CHAMPS_CARTE = ("name", "level", "maxLevel", "rarity", "elixirCost", "evolutionLevel")
 
