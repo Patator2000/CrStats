@@ -12,9 +12,13 @@ FICHIER_ENV = RACINE / ".env"
 DOSSIER_DONNEES = RACINE / "donnees"
 FICHIER_COMBATS = DOSSIER_DONNEES / "combats.jsonl"
 FICHIER_META = DOSSIER_DONNEES / "meta.jsonl"
+FICHIER_META_DATE = DOSSIER_DONNEES / "meta_date.txt"
 FICHIER_INSTANTANE = DOSSIER_DONNEES / "instantane.json"
 FICHIER_RAPPORT = RACINE / "rapport.html"
 
+URL_API_OFFICIELLE = "https://api.clashroyale.com/v1"
+# Pour un serveur sans IP fixe (GitHub Actions) : https://proxy.royaleapi.dev/v1,
+# avec une clé créée pour l'IP 45.79.218.79 (voir https://docs.royaleapi.com/proxy.html).
 JOUEUR_PAR_DEFAUT = "#YL9PU2LV0"
 CLAN_PAR_DEFAUT = "#2YJCG2G9"
 
@@ -60,3 +64,7 @@ def tag_joueur():
 
 def tag_clan():
     return normaliser_tag(valeur("CR_CLAN_TAG", CLAN_PAR_DEFAUT))
+
+
+def url_api():
+    return valeur("CR_API_URL", URL_API_OFFICIELLE).rstrip("/")

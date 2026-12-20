@@ -1,0 +1,107 @@
+# Lance CrStats toutes les 4 heures sur les serveurs de GitHub et publie le rapport
+# sur https://<utilisateur>.github.io/CrStats/.
+#
+# À faire une fois dans les réglages du dépôt :
+#   1. Settings > Secrets and variables > Actions > New repository secret :
+#      nom CR_API_KEY, valeur = la clé créée sur developer.clashroyale.com
+#      avec l'adresse IP 45.79.218.79 (proxy de RoyaleAPI).
+#   2. Settings > Pages > Source : « GitHub Actions ».
+# Pour mettre à jour tout de suite : onglet Actions > Rapport CrStats > Run workflow.
+
+name: Rapport CrStats
+
+on:
+  schedule:
+    - cron: "17 */4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write   # sauvegarder l'archive de tes combats sur la branche « donnees »
+  pages: write
+  id-token: write
+
+concurrency:
+  group: crstats
+  cancel-in-progress: false
+
+jobs:
+  rapport:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    env:
+      CR_API_KEY: ${{ secrets.CR_API_KEY }}
+      CR_API_URL: https://proxy.royaleapi.dev/v1
+      DEPOT: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Vérifier que la clé est enregistrée
+        run: |
+          if [ -z "$CR_API_KEY" ]; then
+            echo "::error::Le secret CR_API_KEY est absent : ajoute-le dans Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Récupérer l'archive de tes combats
+        run: |
+          mkdir -p donnees
+          if git clone -q --depth 1 --branch donnees "$DEPOT" /tmp/archive; then
+            cp /tmp/archive/combats.jsonl donnees/ 2>/dev/null || true
+          else
+            git init -q -b donnees /tmp/archive
+            git -C /tmp/archive remote add origin "$DEPOT"
+          fi
+
+      - name: Récupérer la méta déjà collectée
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            donnees/meta.jsonl
+            donnees/meta_date.txt
+          key: meta-${{ github.run_id }}
+          restore-keys: meta-
+
+      - name: Collecter tes données
+        run: python3 -m crstats collecte
+
+      - name: Collecter la méta (une fois par jour)
+        run: python3 -m crstats meta --intervalle 20
+
+      - name: Générer le rapport
+        run: |
+          python3 -m crstats rapport
+          mkdir -p site
+          cp rapport.html site/index.html
+
+      - name: Sauvegarder l'archive de tes combats
+        run: |
+          cp donnees/combats.jsonl /tmp/archive/
+          cd /tmp/archive
+          git add combats.jsonl
+          if git diff --cached --quiet; then
+            echo "Aucun nouveau combat."
+          else
+            git -c user.name="github-actions[bot]" \
+                -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+                commit -q -m "Archive du $(date -u '+%Y-%m-%d %H:%M') UTC"
+            git push -q origin donnees
+          fi
+
+      - name: Sauvegarder la méta
+        if: always() && hashFiles('donnees/meta.jsonl') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            donnees/meta.jsonl
+            donnees/meta_date.txt
+          key: meta-${{ github.run_id }}
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - id: deploiement
+        uses: actions/deploy-pages@v5

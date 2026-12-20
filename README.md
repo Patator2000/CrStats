@@ -15,7 +15,20 @@ Les noms de cartes sont affichés en français (liste dans `crstats/textes.py`, 
 
 Python 3.9 ou plus récent suffit : aucune bibliothèque à installer.
 
-## Installation
+## Version en ligne (rien à installer)
+
+GitHub lance l'outil toutes les 4 heures et publie le rapport sur **https://patator2000.github.io/CrStats/**. Ton archive de combats est gardée sur la branche `donnees` du dépôt.
+
+À faire une seule fois :
+
+1. Sur https://developer.clashroyale.com, crée une clé avec l'adresse IP **45.79.218.79**. C'est le [proxy de RoyaleAPI](https://docs.royaleapi.com/proxy.html) : les serveurs de GitHub changent d'IP à chaque lancement, l'outil passe donc par lui.
+2. Dans le dépôt GitHub : **Settings → Secrets and variables → Actions → New repository secret**. Nom : `CR_API_KEY`, valeur : ta clé. Elle y est chiffrée et n'est jamais affichée.
+3. **Settings → Pages**, puis dans « Source », choisis **GitHub Actions**.
+4. Onglet **Actions → Rapport CrStats → Run workflow** pour un premier lancement (environ 2 minutes). Ce même bouton met le rapport à jour quand tu veux.
+
+Le dépôt étant public, la page et l'archive sont visibles par qui a le lien (ce sont des données de jeu déjà publiques). La clé reste secrète.
+
+## Installation sur ton ordinateur (facultatif)
 
 1. Crée une clé sur https://developer.clashroyale.com en déclarant l'adresse IP publique de l'ordinateur qui lancera l'outil (la clé refuse toute autre IP).
 2. À la racine du projet, copie `.env.example` en `.env` et colle la clé après `CR_API_KEY=`.

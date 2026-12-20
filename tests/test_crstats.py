@@ -37,6 +37,43 @@ class TestArchive(unittest.TestCase):
             self.assertEqual(len(archive.charger(f)), 30)
 
 
+class TestAllegerElaguer(unittest.TestCase):
+    def test_alleger_garde_l_utile(self):
+        brut = exemple.journal(1)[0]
+        brut["arena"] = {"name": "Arène"}
+        brut["team"][0]["cards"][0]["iconUrls"] = {"medium": "https://exemple/x.png"}
+        leger = archive.alleger(brut)
+        self.assertNotIn("arena", leger)
+        self.assertNotIn("iconUrls", leger["team"][0]["cards"][0])
+        self.assertEqual(leger["team"][0]["cards"][0]["name"], brut["team"][0]["cards"][0]["name"])
+        self.assertEqual(archive.identifiant(leger), archive.identifiant(brut))
+        duel = next(b for b in exemple.journal() if b["type"] == "riverRaceDuel")
+        self.assertEqual(len(archive.alleger(duel)["team"][0]["rounds"]), len(duel["team"][0]["rounds"]))
+
+    def test_elaguer(self):
+        vieux = exemple.combat("01T100000", "PvP", exemple.HOG, exemple.MK, True)
+        vieux["battleTime"] = "20200101T100000.000Z"
+        recent = exemple.combat("01T100000", "PvP", exemple.HOG, exemple.MK, True)
+        recent["battleTime"] = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.000Z")
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "meta.jsonl"
+            archive.ajouter(f, [vieux, recent])
+            self.assertEqual(archive.elaguer(f, 35), 1)
+            self.assertEqual(len(archive.charger(f)), 1)
+
+    def test_url_api_reglable(self):
+        import os
+        ancien = os.environ.get("CR_API_URL")
+        os.environ["CR_API_URL"] = "https://proxy.royaleapi.dev/v1/"
+        try:
+            self.assertEqual(config.url_api(), "https://proxy.royaleapi.dev/v1")
+        finally:
+            if ancien is None:
+                del os.environ["CR_API_URL"]
+            else:
+                os.environ["CR_API_URL"] = ancien
+
+
 class TestAnalyse(unittest.TestCase):
     def setUp(self):
         self.combats = analyse.lire_combats(exemple.journal(), exemple.MOI)

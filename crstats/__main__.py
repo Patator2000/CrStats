@@ -4,14 +4,14 @@ import argparse
 import json
 import sys
 import webbrowser
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import archive, config, meta, rapport
 from .api import ClientCR, ErreurAPI
 
 
 def _client():
-    return ClientCR(config.valeur("CR_API_KEY"))
+    return ClientCR(config.valeur("CR_API_KEY"), url=config.url_api())
 
 
 def commande_test(_args):
@@ -56,10 +56,23 @@ def commande_collecte(_args):
 
 
 def commande_meta(args):
+    intervalle = getattr(args, "intervalle", 0)
+    if intervalle and config.FICHIER_META_DATE.exists():
+        try:
+            derniere = datetime.fromisoformat(config.FICHIER_META_DATE.read_text(encoding="utf-8").strip())
+            if datetime.now(timezone.utc) - derniere < timedelta(hours=intervalle):
+                print(f"Méta déjà collectée il y a moins de {intervalle} h : on passe.")
+                return 0
+        except ValueError:
+            pass
     print("Collecte de la méta (joueurs de ton niveau)...")
     meta.collecter(_client(), archive.charger(config.FICHIER_COMBATS), config.tag_joueur(),
                    config.FICHIER_META, nb_adversaires=getattr(args, "joueurs", 50),
                    nb_top=getattr(args, "top", 25))
+    retires = archive.elaguer(config.FICHIER_META, 35)
+    if retires:
+        print(f"Méta : {retires} combat(s) de plus de 35 jours retirés.")
+    config.FICHIER_META_DATE.write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
     return 0
 
 
@@ -101,6 +114,8 @@ def main(argv=None):
     for p in (p_meta, p_tout):
         p.add_argument("--joueurs", type=int, default=50, help="nombre d'adversaires à suivre (défaut 50)")
         p.add_argument("--top", type=int, default=25, help="meilleurs joueurs du classé à ajouter (défaut 25)")
+        p.add_argument("--intervalle", type=int, default=0,
+                       help="ne recollecte la méta que si la dernière date de plus de N heures")
     args = parser.parse_args(argv)
     commandes = {"test": commande_test, "collecte": commande_collecte, "meta": commande_meta,
                  "rapport": commande_rapport, "tout": commande_tout}
